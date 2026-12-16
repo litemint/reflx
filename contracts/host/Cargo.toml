@@ -1,0 +1,25 @@
+[package]
+name = "host"
+version = "0.1.0"
+edition = "2021"
+authors = ["Fred Kyung-jin Rezeau <hello@kyungj.in>"]
+description = "Prediction tournaments on Stellar: standings verified by zero-knowledge proof, prizes held by contract"
+repository = "https://github.com/litemint/reflx"
+publish = false
+autotests = false
+
+[lib]
+crate-type = ["lib", "cdylib"]
+doctest = false
+
+[[test]]
+name = "test"
+path = "tests/test.rs"
+
+[dependencies]
+soroban-sdk = { workspace = true }
+soroban-poseidon = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+ed25519-dalek = "2"
