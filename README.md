@@ -20,7 +20,8 @@ Reflx powers **Predictions** in the Litemint App, bringing a new dimension of co
 
 Cyberbrawl players earn Flex Points through ranked play and various in-game activities, then use them to put their predictions to the test across Cyberbrawl, Stellar and beyond. They can enjoy friendly rivalry, climb the leaderboard and compete for prizes and a whole new set of bragging rights.
 
-- Live Prediction Tournament: [app.litemint.com/predictions](https://app.litemint.com/predictions)
+- Live tournament, play free as a guest: [reflx.ai](https://reflx.ai)
+- Live tournament, Litemint account: [app.litemint.com/predictions](https://app.litemint.com/predictions)
 - MCP server for AI clients: `https://reflx.ai/mcp` (see [MCP](#mcp))
   
 | Network | Contract | ID |
