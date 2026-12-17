@@ -11,6 +11,7 @@ import { createHash, timingSafeEqual } from 'crypto';
 import { Refusal } from './engine.js';
 
 const LIMIT = 64 * 1024;
+const STREAMS = 1000;
 
 const digest = text => createHash('sha256').update(text).digest();
 
@@ -66,6 +67,9 @@ export class Server {
         const { pathname } = new URL(request.url, 'http://localhost');
         const stream = request.method === 'GET' && pathname.match(/^\/tournaments\/(\d+)\/stream$/);
         if (stream) {
+            if (this.#engine.listenerCount('change') >= STREAMS) {
+                return send(503, { error: 'too many streams' });
+            }
             return this.#stream(Number(stream[1]), request, response);
         }
         const route = this.#routes.find(({ method, pattern }) => method === request.method && pattern.test(pathname));

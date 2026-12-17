@@ -162,8 +162,7 @@ await refused(`/questions/${price.id}/takes`, { account: 'b1', outcome: 2 });
 await refused(`/questions/${price.id}/takes`, { account: 'a1', outcome: 2, amount: 1000 });
 await refused('/questions/999999/buys', { account: 'a1', outcome: 0, amount: 1 });
 await refused(`/questions/${price.id}/resolve`, { outcome: 1 });
-await post(`/questions/${manual.id}/resolve`, { outcome: 1 });
-await post(`/questions/${other.id}/resolve`, { outcome: 0 });
+await refused(`/questions/${manual.id}/resolve`, { outcome: 1 });
 await post(`/questions/${stuck.id}/cancel`);
 await refused(`/tournaments/${full.id}/claims`, { account: 'a1', receiver: RECEIVER });
 assert.equal((await request('GET', `/questions/${price.id}/tape`, undefined, {}))[0], 400);
@@ -175,6 +174,8 @@ await refused(`/questions/${price.id}/buys`, { account: 'a1', outcome: 1, amount
 await refused(`/questions/${price.id}/takes`, { account: 'a1', outcome: 2 });
 await refused(`/tournaments/${full.id}/questions`, { text: 'late', outcomes: OUTCOMES, deadline: deadline + 100, buffer: BUFFER });
 console.log('markets closed');
+await post(`/questions/${manual.id}/resolve`, { outcome: 1 });
+await post(`/questions/${other.id}/resolve`, { outcome: 0 });
 
 await until(deadline + BUFFER - 20);
 await feed.call('write', { price: 12_379_755n, timestamp: BigInt(now()) * 1000n });

@@ -12,7 +12,7 @@
 //   ORGANIZER_SECRET             signs the host and resolver calls
 //   ATTESTOR_SECRET              signs the claims
 //   KEY                          for HTTP callers
-//   PORT, ADDRESS                on every interface without ADDRESS, 
+//   PORT, ADDRESS                127.0.0.1 without ADDRESS
 //   STORE                        SQLite file
 
 import { Keypair } from '@stellar/stellar-sdk';
@@ -41,4 +41,4 @@ const engine = await Engine.open({
 });
 
 new Scheduler({ engine }).start();
-console.log(`listening on ${await new Server({ engine, key: KEY }).listen(Number(PORT), ADDRESS)}`);
+console.log(`listening on ${await new Server({ engine, key: KEY }).listen(Number(PORT), ADDRESS || '127.0.0.1')}`);

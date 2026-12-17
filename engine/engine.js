@@ -137,6 +137,7 @@ export class Engine extends EventEmitter {
         const entry = await this.#question(question);
         check(open(entry), 'question closed');
         check(!entry.price, 'resolved from its price');
+        check(now() >= entry.deadline, 'market open');
         check(among(entry.outcomes, outcome), 'unknown outcome');
         await this.#update('questions', question, () => ({ answer: outcome }));
     }
