@@ -49,7 +49,7 @@ export class Market {
         return market;
     }
 
-    // participant: { shares, put, got }.
+    // participant: { shares, put, got, cost }. cost: what the shares still held were bought for.
     get holdings() {
         return this.#holdings;
     }
@@ -80,6 +80,7 @@ export class Market {
 
         const holding = this.#holding(participant);
         holding.shares[outcome] += shares;
+        holding.cost[outcome] += amount;
         holding.put += amount;
         this.#moves++;
         return shares;
@@ -93,6 +94,7 @@ export class Market {
         this.#pool = this.#pool.map((balance, index) => (index === outcome ? balance + shares - amount : balance - amount));
 
         const received = this.received(amount);
+        holding.cost[outcome] -= Math.round(holding.cost[outcome] * shares / holding.shares[outcome]);
         holding.shares[outcome] -= shares;
         holding.got += received;
         this.#moves++;
@@ -126,7 +128,7 @@ export class Market {
 
     #holding(participant) {
         if (!this.#holdings.has(participant)) {
-            this.#holdings.set(participant, { shares: Array(this.#pool.length).fill(0), put: 0, got: 0 });
+            this.#holdings.set(participant, { shares: Array(this.#pool.length).fill(0), put: 0, got: 0, cost: Array(this.#pool.length).fill(0) });
         }
         return this.#holdings.get(participant);
     }

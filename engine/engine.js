@@ -176,13 +176,14 @@ export class Engine extends EventEmitter {
         const { ranking, standing } = await this.#ranking(tournament);
         const values = new Map(ranking.results.map(([id, value]) => [id, Number(value)]));
         const play = await this.#play(tournament);
+        const { board } = await this.tournament(tournament);
         return (await this.#participants(tournament))
             .map(([account, { id }]) => ({
-                account, value: values.get(number(id)) ?? 0, result: standing.get(id)?.result ?? 0, play: play.get(id) ?? 0
+                account, value: values.get(number(id)) ?? 0, result: standing.get(id)?.result ?? 0, ...(play.get(id) ?? { play: 0, worth: 0 })
             }))
-            .filter(({ value, play }) => value > 0 || play > 0)
+            .filter(({ value, result, play }) => value > 0 || result !== 0 || play > 0)
             .sort((a, b) => b.value - a.value || b.play - a.play)
-            .slice(0, 50);
+            .slice(0, board);
     }
 
     async latest(tournament, count = 20) {
@@ -397,14 +398,21 @@ export class Engine extends EventEmitter {
         return { ranking: new Ranking(ranked.results.slice(0, board)), standing };
     }
 
+    // Per participant, over the questions not settled: `play` is what the shares held were bought for, `worth` what
+    // they would give back now, before the fee.
     async #play(tournament) {
         const play = new Map();
         for (const entry of await this.#questions(tournament)) {
             if (entry.status === 'resolved' || entry.status === 'void') {
                 continue;
             }
-            for (const [participant, { put, got }] of (await this.#market(entry)).holdings) {
-                play.set(participant, (play.get(participant) ?? 0) + Math.max(put - got, 0));
+            const market = await this.#market(entry);
+            for (const [participant, { shares, cost }] of market.holdings) {
+                const held = play.get(participant) ?? { play: 0, worth: 0 };
+                play.set(participant, {
+                    play: held.play + cost.reduce((sum, part) => sum + part, 0),
+                    worth: held.worth + shares.reduce((sum, part, outcome) => sum + (part && market.worth(outcome, part)), 0)
+                });
             }
         }
         return play;

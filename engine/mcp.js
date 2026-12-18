@@ -159,7 +159,7 @@ const tools = [{
     name: 'get_standings',
     config: {
         title: 'Fetch the board',
-        description: 'Return the top of the board: value ranks for the prize, result is what resolved questions gave, play is what sits on open ones',
+        description: 'Return the top of the board: value ranks for the prize, result is what resolved questions gave, play is what the positions held on open ones cost, worth is what they would give back now, before the fee',
         inputSchema: { tournament: id }
     },
     callback: async ({ tournament }) => (

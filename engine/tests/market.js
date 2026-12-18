@@ -21,7 +21,7 @@ test('a stake, then part of it taken out', () => {
     assert.equal(percent(market.odds()[0]), 59);
 
     assert.deepEqual(market.take('a', 0, 50), { shares: 88, received: 49 });
-    assert.deepEqual(market.holdings.get('a'), { shares: [95, 0], put: 100, got: 49 });
+    assert.deepEqual(market.holdings.get('a'), { shares: [95, 0], put: 100, got: 49, cost: [52, 0] });
     assert.equal(market.moves, 2);
 });
 
