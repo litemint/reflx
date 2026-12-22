@@ -39,6 +39,20 @@ Markets run in the engine, one fixed product market maker (FPMM) per question. E
 
 The tape of every question (participant, action, outcome, amount) is public through the engine, and the engine is open: anyone can replay a tape and recompute every result.
 
+## Entry Fees
+
+A tournament can start with terms: an entry price, a rake and a cut. Terms are set at start; only the price can change after.
+
+| Function | Caller | What it does |
+| --- | --- | --- |
+| `start(..., terms)` | organizer | Optional `{ price, rake, cut }`, rake and cut in basis points. The prize can start at 0. |
+| `buyin(tournament, player)` | player | Pays the price, once per wallet. The rake goes to the organizer, the rest joins the prize. |
+| `reprice(tournament, price)` | organizer | Changes the price. At 0, entry is free. |
+| `fund(tournament, from, amount)` | anyone | Adds to the prize. |
+
+When the tournament ends, the cut of the prize goes to the organizer and claims are paid from the rest.
+
+The engine does not gate entries. Your backend decides who is in and credits them with a grant.
 
 ## Resolver Contract
 

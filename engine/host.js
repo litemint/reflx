@@ -14,6 +14,10 @@ export class Host extends Contract {
         return this.send('start', { organizer, attestor, token, prize, placements, grace, rules, terms });
     }
 
+    reprice(tournament, price) {
+        return this.send('reprice', { tournament, price });
+    }
+
     post(tournament, { outcomes, deadline, buffer, resolver, content }) {
         return this.send('post', { tournament, outcomes, deadline, buffer, resolver, content });
     }

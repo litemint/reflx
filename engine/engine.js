@@ -60,8 +60,9 @@ export class Engine extends EventEmitter {
         return new Engine(parts);
     }
 
-    async start({ token, prize, placements, grace, rules, closes, seed, growth, fee, minimum, board }) {
+    async start({ token, prize, placements, grace, rules, closes, seed, growth, fee, minimum, board, terms }) {
         check(Number.isInteger(closes) && closes > now(), 'closes must be ahead');
+        check(!terms || share(terms.rake, BPS) && share(terms.cut, BPS), 'rake and cut are in bps');
         check(whole(seed), 'seed must be a whole number above zero');
         check(growth === 0, 'growth must be 0');
         check(share(fee, BPS - 1) && share(minimum, BPS), 'fee and minimum are in bps');
@@ -73,14 +74,33 @@ export class Engine extends EventEmitter {
             prize: BigInt(prize),
             placements,
             grace: BigInt(grace),
-            rules: sha256(JSON.stringify([rules, seed, growth, fee, minimum, board]))
+            rules: sha256(JSON.stringify([rules, seed, growth, fee, minimum, board])),
+            terms: terms && { ...terms, price: BigInt(terms.price) }
         });
         const tournament = {
             id, host: this.#host.id, token, prize: String(prize), placements, grace, rules, closes, seed, growth, fee, minimum, board,
+            ...(terms ? { terms: { ...terms, price: String(terms.price) } } : {}),
             questions: [], ended: false, transactions: { start: hash }
         };
         await this.#store.set('tournaments', id, tournament);
         return tournament;
+    }
+
+    async reprice(tournament, price) {
+        const { terms, ended } = await this.tournament(tournament);
+        check(terms, 'no terms');
+        check(!ended, 'tournament ended');
+        await this.#host.reprice(tournament, BigInt(price));
+        await this.#update('tournaments', tournament, () => ({ terms: { ...terms, price: String(price) } }));
+        return { ...terms, price: String(price) };
+    }
+
+    // The prize onchain grows with buy-ins and funding.
+    async refresh(tournament) {
+        const prize = String((await this.#host.tournament(tournament)).prize);
+        if (prize !== (await this.tournament(tournament)).prize) {
+            await this.#update('tournaments', tournament, () => ({ prize }));
+        }
     }
 
     async post(tournament, { text, outcomes, deadline, buffer, price, category }) {
@@ -200,7 +220,9 @@ export class Engine extends EventEmitter {
     }
 
     async account(tournament, account) {
-        const { prize, placements, fee } = await this.tournament(tournament);
+        const { prize: pool, placements, terms, ended } = await this.tournament(tournament);
+        // The cut leaves the prize at the end.
+        const prize = BigInt(pool) - (ended ? 0n : BigInt(pool) * BigInt(terms?.cut ?? 0) / BigInt(BPS));
         const { id } = await this.#store.get(`participants:${tournament}`, account) ?? {};
         const { ranking, standing } = await this.#ranking(tournament);
         const { result = 0, played = 0 } = standing.get(id) ?? {};
@@ -208,8 +230,8 @@ export class Engine extends EventEmitter {
         const value = Number(ranking.results[index]?.[1] ?? 0);
         const placed = placements.reduce((sum, part) => sum + part, 0);
         const total = ranking.results.reduce((sum, [, entry]) => sum + entry, 0n);
-        const due = BigInt(prize) * BigInt(BPS - placed) / BigInt(BPS) * BigInt(value) / (total || 1n)
-            + BigInt(prize) * BigInt(placements[index] ?? 0) / BigInt(BPS);
+        const due = prize * BigInt(BPS - placed) / BigInt(BPS) * BigInt(value) / (total || 1n)
+            + prize * BigInt(placements[index] ?? 0) / BigInt(BPS);
 
         const positions = [];
         for (const entry of await this.#questions(tournament)) {
@@ -283,7 +305,8 @@ export class Engine extends EventEmitter {
             const { ranking } = await this.#ranking(tournament);
             transactions.end = (await this.#host.end(tournament, await ranking.prove())).hash;
         }
-        await this.#update('tournaments', tournament, () => ({ ended: true, transactions }));
+        const prize = String((await this.#host.tournament(tournament)).prize);
+        await this.#update('tournaments', tournament, () => ({ ended: true, prize, transactions }));
     }
 
     #next({ id, deadline, buffer, price, answer, cancelled }, status) {

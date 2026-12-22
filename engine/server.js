@@ -27,6 +27,7 @@ export class Server {
         this.#key = digest(key);
         this.#routes = [
             ['POST', '/tournaments', (_, settings) => engine.start(settings)],
+            ['POST', '/tournaments/:tournament/price', ({ tournament }, { price }) => engine.reprice(tournament, price)],
             ['POST', '/tournaments/:tournament/questions', ({ tournament }, question) => engine.post(tournament, question)],
             ['POST', '/tournaments/:tournament/grants', ({ tournament }, { account, amount }) => engine.grant(tournament, account, amount)],
             ['POST', '/questions/:question/buys', ({ question }, { account, outcome, amount }) => engine.buy(question, account, outcome, amount)],

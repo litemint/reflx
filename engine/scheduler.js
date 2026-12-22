@@ -6,12 +6,15 @@
     Author: Fred Kyung-jin Rezeau (오경진 吳景振) <hello@kyungj.in>
 */
 
+const REFRESH = 60_000;
+
 export class Scheduler {
     #engine;
     #interval;
     #timer;
     #running = false;
     #busy = new Set();
+    #refreshed = new Map();
 
     constructor({ engine, interval = 15_000 }) {
         this.#engine = engine;
@@ -47,6 +50,10 @@ export class Scheduler {
     async #advance(tournament) {
         for (const { id } of await this.#engine.questions(tournament)) {
             await this.#attempt(() => this.#engine.advance(id));
+        }
+        if (Date.now() - (this.#refreshed.get(tournament) ?? 0) >= REFRESH) {
+            this.#refreshed.set(tournament, Date.now());
+            await this.#attempt(() => this.#engine.refresh(tournament));
         }
         await this.#attempt(() => this.#engine.end(tournament));
     }
