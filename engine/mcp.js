@@ -89,6 +89,15 @@ const question = ({ id, tournament, text, category, outcomes, deadline, buffer, 
     players
 });
 
+const totals = async id => {
+    const questions = await read(`/tournaments/${id}/questions`);
+    const histories = await Promise.all(questions.map(({ id }) => read(`/questions/${id}/history`)));
+    return {
+        volume: questions.reduce((sum, { volume }) => sum + volume, 0),
+        predictions: histories.reduce((sum, { length }) => sum + length, 0)
+    };
+};
+
 const find = async question => {
     for (const { id, questions } of await read('/tournaments')) {
         if (questions.includes(question)) {
@@ -102,18 +111,20 @@ const tools = [{
     name: 'get_tournaments',
     config: {
         title: 'List prediction tournaments',
-        description: 'Return every tournament: prize in the token\'s smallest unit, placements, shared, fee and minimum in percent',
+        description: 'Return every tournament: prize in the token\'s smallest unit, placements, shared, fee and minimum in percent. No new questions after closes; ended once the ranking is proven onchain',
         inputSchema: {}
     },
-    callback: async () => (await read('/tournaments')).map(tournament)
+    callback: async () => (
+        (await Promise.all((await read('/tournaments')).map(({ id }) => read(`/tournaments/${id}`)))).map(tournament)
+    )
 }, {
     name: 'get_tournament',
     config: {
         title: 'Fetch one tournament',
-        description: 'Return one tournament with its rules, prize, players and onchain transactions',
+        description: 'Return one tournament with its rules, prize, players, volume, predictions and onchain transactions. No new questions after closes; ended once the ranking is proven onchain',
         inputSchema: { tournament: id }
     },
-    callback: async ({ tournament: entry }) => tournament(await read(`/tournaments/${entry}`))
+    callback: async ({ tournament: entry }) => ({ ...tournament(await read(`/tournaments/${entry}`)), ...await totals(entry) })
 }, {
     name: 'get_questions',
     config: {
