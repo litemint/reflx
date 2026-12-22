@@ -17,7 +17,7 @@ mod types;
 mod zk;
 
 use soroban_sdk::{contract, contractimpl, Address, Bytes, BytesN, Env, Vec, U256};
-pub use types::{Error, Question, Sibling, Status, StorageKey, Tournament};
+pub use types::{Entered, Error, Question, Sibling, Status, StorageKey, Terms, Tournament};
 
 #[contract]
 pub struct Host;
@@ -29,8 +29,20 @@ impl Host {
     }
 
     pub fn start(env: Env, organizer: Address, attestor: BytesN<32>, token: Address, prize: i128,
-        placements: Vec<u32>, grace: u64, rules: BytesN<32>) -> Result<u32, Error> {
-        host::start(&env, organizer, attestor, token, prize, placements, grace, rules)
+        placements: Vec<u32>, grace: u64, rules: BytesN<32>, terms: Option<Terms>) -> Result<u32, Error> {
+        host::start(&env, organizer, attestor, token, prize, placements, grace, rules, terms)
+    }
+
+    pub fn reprice(env: Env, tournament: u32, price: i128) -> Result<(), Error> {
+        host::reprice(&env, tournament, price)
+    }
+
+    pub fn fund(env: Env, tournament: u32, from: Address, amount: i128) -> Result<(), Error> {
+        host::fund(&env, tournament, from, amount)
+    }
+
+    pub fn buyin(env: Env, tournament: u32, player: Address) -> Result<i128, Error> {
+        host::buyin(&env, tournament, player)
     }
 
     pub fn post(env: Env, tournament: u32, outcomes: u32, deadline: u64, buffer: u64,

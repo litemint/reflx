@@ -239,7 +239,7 @@ const handle = async (request, response) => {
     if (request.method === 'OPTIONS') {
         return response.writeHead(204).end();
     }
-    if (new URL(request.url, 'http://localhost').pathname !== MCP_PATH) {
+    if (request.url.split('?')[0] !== MCP_PATH) {
         return response.writeHead(404).end();
     }
     if (request.method !== 'POST') {

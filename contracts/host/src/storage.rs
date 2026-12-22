@@ -6,7 +6,7 @@
     Author: Fred Kyung-jin Rezeau (오경진 吳景振) <hello@kyungj.in>
 */
 
-use crate::types::{Question, StorageKey, Tournament};
+use crate::types::{Question, StorageKey, Terms, Tournament};
 use soroban_sdk::{Address, Env};
 
 const TTL_THRESHOLD: u32 = 30 * 17280;
@@ -60,6 +60,26 @@ pub fn has_claimed(env: &Env, tournament: u32, index: u32) -> bool {
 
 pub fn set_claimed(env: &Env, tournament: u32, index: u32) {
     let key = StorageKey::Claimed(tournament, index);
+    env.storage().persistent().set(&key, &true);
+    env.storage().persistent().extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND);
+}
+
+pub fn get_terms(env: &Env, tournament: u32) -> Option<Terms> {
+    env.storage().persistent().get(&StorageKey::Terms(tournament))
+}
+
+pub fn set_terms(env: &Env, tournament: u32, terms: &Terms) {
+    let key = StorageKey::Terms(tournament);
+    env.storage().persistent().set(&key, terms);
+    env.storage().persistent().extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND);
+}
+
+pub fn has_entered(env: &Env, tournament: u32, player: &Address) -> bool {
+    env.storage().persistent().has(&StorageKey::Entered(tournament, player.clone()))
+}
+
+pub fn set_entered(env: &Env, tournament: u32, player: &Address) {
+    let key = StorageKey::Entered(tournament, player.clone());
     env.storage().persistent().set(&key, &true);
     env.storage().persistent().extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND);
 }

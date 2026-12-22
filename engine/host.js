@@ -10,8 +10,8 @@ import { Contract } from './contract.js';
 
 // Every call resolves to { result, hash }.
 export class Host extends Contract {
-    start({ organizer, attestor, token, prize, placements, grace, rules }) {
-        return this.send('start', { organizer, attestor, token, prize, placements, grace, rules });
+    start({ organizer, attestor, token, prize, placements, grace, rules, terms }) {
+        return this.send('start', { organizer, attestor, token, prize, placements, grace, rules, terms });
     }
 
     post(tournament, { outcomes, deadline, buffer, resolver, content }) {

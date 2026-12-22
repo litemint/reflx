@@ -64,7 +64,7 @@ export class Server {
             response.writeHead(status, { 'Content-Type': 'application/json' });
             response.end(JSON.stringify(body));
         };
-        const { pathname } = new URL(request.url, 'http://localhost');
+        const [pathname] = request.url.split('?');
         const stream = request.method === 'GET' && pathname.match(/^\/tournaments\/(\d+)\/stream$/);
         if (stream) {
             if (this.#engine.listenerCount('change') >= STREAMS) {

@@ -6,7 +6,7 @@
     Author: Fred Kyung-jin Rezeau (오경진 吳景振) <hello@kyungj.in>
 */
 
-use soroban_sdk::{contracterror, contracttype, Address, BytesN, Vec, U256};
+use soroban_sdk::{contracterror, contractevent, contracttype, Address, BytesN, Vec, U256};
 
 pub const BPS: u32 = 10_000;
 pub const MAX_PLACEMENTS: u32 = 100;
@@ -35,6 +35,23 @@ pub struct Tournament {
     pub ended: u64,
     pub root: U256,
     pub total: u64,
+    pub paid: i128,
+}
+
+#[derive(Clone, Debug)]
+#[contracttype]
+pub struct Terms {
+    pub price: i128,
+    pub rake: u32,
+    pub cut: u32,
+}
+
+#[contractevent]
+pub struct Entered {
+    #[topic]
+    pub tournament: u32,
+    #[topic]
+    pub player: Address,
     pub paid: i128,
 }
 
@@ -76,6 +93,8 @@ pub enum StorageKey {
     Tournament(u32),
     Question(u32),
     Claimed(u32, u32),
+    Terms(u32),
+    Entered(u32, Address),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -94,4 +113,6 @@ pub enum Error {
     BadAuth = 11,
     AlreadyClaimed = 12,
     NothingToClaim = 13,
+    NoTerms = 14,
+    AlreadyEntered = 15,
 }

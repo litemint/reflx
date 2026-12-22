@@ -48,7 +48,7 @@ fn setup<'a>() -> Setup<'a> {
     let resolver = ResolverClient::new(&env, &env.register(Resolver, (&admin, &host.address)));
     let feed = FeedClient::new(&env, &env.register(Feed, ()));
     let tournament = host.start(&organizer, &BytesN::from_array(&env, &[0u8; 32]), &asset.address(), &PRIZE,
-        &Vec::new(&env), &86400, &BytesN::from_array(&env, &[1u8; 32]));
+        &Vec::new(&env), &86400, &BytesN::from_array(&env, &[1u8; 32]), &None);
 
     Setup { env, host, resolver, feed, admin, tournament }
 }

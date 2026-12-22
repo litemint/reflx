@@ -10,11 +10,11 @@ mod fixtures;
 
 use ed25519_dalek::{Signer, SigningKey};
 use fixtures::{DEPTH, LEAVES, PROOF, ROOT, TOTAL};
-use host::{Error, Host, HostClient, Question, Sibling, Status, StorageKey, Tournament};
+use host::{Error, Host, HostClient, Question, Sibling, Status, StorageKey, Terms, Tournament};
 use soroban_poseidon::poseidon_hash;
 use soroban_sdk::{
     crypto::bn254::Bn254Fr,
-    testutils::{Address as _, Ledger},
+    testutils::{Address as _, Deployer as _, IssuerFlags, Ledger},
     token::{StellarAssetClient, TokenClient},
     vec, xdr::ToXdr, Address, Bytes, BytesN, Env, Vec, U256,
 };
@@ -22,6 +22,9 @@ use soroban_sdk::{
 const PRIZE: i128 = 20_000_0000000;
 const PLACEMENTS: [u32; 3] = [3000, 2000, 1000];
 const GRACE: u64 = 30 * 86400;
+const PRICE: i128 = 100_0000000;
+const RAKE: u32 = 500;
+const CUT: u32 = 1000;
 const START: u64 = 100;
 const DEADLINE: u64 = 1_000;
 const BUFFER: u64 = 60;
@@ -43,6 +46,14 @@ struct Setup<'a> {
 }
 
 fn setup<'a>() -> Setup<'a> {
+    begin(None)
+}
+
+fn priced<'a>(rake: u32, cut: u32) -> Setup<'a> {
+    begin(Some(Terms { price: PRICE, rake, cut }))
+}
+
+fn begin<'a>(terms: Option<Terms>) -> Setup<'a> {
     let env = Env::default();
     env.mock_all_auths();
     env.cost_estimate().budget().reset_unlimited();
@@ -52,6 +63,7 @@ fn setup<'a>() -> Setup<'a> {
     let organizer = Address::generate(&env);
     let resolver = Address::generate(&env);
     let asset = env.register_stellar_asset_contract_v2(admin.clone());
+    asset.issuer().set_flag(IssuerFlags::RevocableFlag);
     StellarAssetClient::new(&env, &asset.address()).mint(&organizer, &PRIZE);
     let token = TokenClient::new(&env, &asset.address());
 
@@ -59,7 +71,7 @@ fn setup<'a>() -> Setup<'a> {
     let attestor = BytesN::from_array(&env, &signer.verifying_key().to_bytes());
     let client = HostClient::new(&env, &env.register(Host, (&admin,)));
     let tournament = client.start(&organizer, &attestor, &asset.address(), &PRIZE,
-        &Vec::from_array(&env, PLACEMENTS), &GRACE, &BytesN::from_array(&env, &[1u8; 32]));
+        &Vec::from_array(&env, PLACEMENTS), &GRACE, &BytesN::from_array(&env, &[1u8; 32]), &terms);
 
     Setup { env, client, token, organizer, resolver, signer, tournament }
 }
@@ -131,10 +143,24 @@ fn attestation(s: &Setup, index: usize, receiver: &Address) -> Bytes {
 }
 
 fn share(index: usize) -> i128 {
+    part(PRIZE, index)
+}
+
+fn part(prize: i128, index: usize) -> i128 {
     let placed: u32 = PLACEMENTS.iter().sum();
     let placement = PLACEMENTS.get(index).copied().unwrap_or(0);
-    PRIZE * (10_000 - placed) as i128 / 10_000 * LEAVES[index].1 as i128 / TOTAL as i128
-        + PRIZE * placement as i128 / 10_000
+    prize * (10_000 - placed) as i128 / 10_000 * LEAVES[index].1 as i128 / TOTAL as i128
+        + prize * placement as i128 / 10_000
+}
+
+fn terms(s: &Setup) -> Terms {
+    s.env.as_contract(&s.client.address, || s.env.storage().persistent().get(&StorageKey::Terms(s.tournament)).unwrap())
+}
+
+fn player(s: &Setup, amount: i128) -> Address {
+    let player = Address::generate(&s.env);
+    StellarAssetClient::new(&s.env, &s.token.address).mint(&player, &amount);
+    player
 }
 
 #[test]
@@ -148,12 +174,12 @@ fn start_takes_the_prize() {
     let rules = BytesN::from_array(&s.env, &[1u8; 32]);
     assert_eq!(
         s.client.try_start(&s.organizer, &attestor, &s.token.address, &PRIZE,
-            &vec![&s.env, 6000, 5000], &GRACE, &rules),
+            &vec![&s.env, 6000, 5000], &GRACE, &rules, &None),
         Err(Ok(Error::InvalidParams))
     );
     assert_eq!(
         s.client.try_start(&s.organizer, &attestor, &s.token.address, &PRIZE,
-            &Vec::from_array(&s.env, PLACEMENTS), &(YEAR + 1), &rules),
+            &Vec::from_array(&s.env, PLACEMENTS), &(YEAR + 1), &rules, &None),
         Err(Ok(Error::InvalidParams))
     );
 }
@@ -355,4 +381,167 @@ fn organizer_claims_the_rest() {
     assert_eq!(s.client.claim(&s.tournament, &s.organizer, &empty, &0, &0, &none), PRIZE - amount);
     assert_eq!(s.token.balance(&s.client.address), 0);
     assert_eq!(s.client.try_claim(&s.tournament, &s.organizer, &empty, &0, &0, &none), Err(Ok(Error::NothingToClaim)));
+}
+
+#[test]
+fn start_takes_no_prize() {
+    let s = setup();
+    let attestor = BytesN::from_array(&s.env, &[0u8; 32]);
+    let rules = BytesN::from_array(&s.env, &[1u8; 32]);
+    let placements = Vec::from_array(&s.env, PLACEMENTS);
+    assert_eq!(
+        s.client.try_start(&s.organizer, &attestor, &s.token.address, &-1, &placements, &GRACE, &rules, &None),
+        Err(Ok(Error::InvalidParams))
+    );
+
+    let empty = Setup { tournament: s.client.start(&s.organizer, &attestor, &s.token.address, &0, &placements, &GRACE, &rules, &None), ..s };
+    assert_eq!(state(&empty).prize, 0);
+    assert_eq!(empty.token.balance(&empty.client.address), PRIZE);
+}
+
+#[test]
+fn terms_are_set_at_start() {
+    let s = setup();
+    assert_eq!(s.client.try_reprice(&s.tournament, &PRICE), Err(Ok(Error::NoTerms)));
+    assert_eq!(s.client.try_buyin(&s.tournament, &player(&s, PRICE)), Err(Ok(Error::NoTerms)));
+
+    let attestor = BytesN::from_array(&s.env, &[0u8; 32]);
+    let rules = BytesN::from_array(&s.env, &[1u8; 32]);
+    let placements = Vec::from_array(&s.env, PLACEMENTS);
+    for (price, rake, cut) in [(-1, RAKE, CUT), (PRICE, 10_001, CUT), (PRICE, RAKE, 10_001)] {
+        assert_eq!(
+            s.client.try_start(&s.organizer, &attestor, &s.token.address, &0, &placements, &GRACE, &rules,
+                &Some(Terms { price, rake, cut })),
+            Err(Ok(Error::InvalidParams))
+        );
+    }
+
+    let s = priced(RAKE, CUT);
+    assert_eq!(s.client.try_reprice(&s.tournament, &-1), Err(Ok(Error::InvalidParams)));
+    s.client.reprice(&s.tournament, &(PRICE / 2));
+    let saved = terms(&s);
+    assert_eq!((saved.price, saved.rake, saved.cut), (PRICE / 2, RAKE, CUT));
+}
+
+#[test]
+fn buyin_pays_the_pool() {
+    let s = priced(RAKE, 0);
+    let rake = PRICE * RAKE as i128 / 10_000;
+
+    let first = player(&s, PRICE);
+    assert_eq!(s.client.buyin(&s.tournament, &first), PRICE);
+    assert_eq!(s.token.balance(&first), 0);
+    assert_eq!(s.token.balance(&s.organizer), rake);
+    assert_eq!(s.token.balance(&s.client.address), PRIZE + PRICE - rake);
+    assert_eq!(state(&s).prize, PRIZE + PRICE - rake);
+    assert_eq!(s.client.try_buyin(&s.tournament, &first), Err(Ok(Error::AlreadyEntered)));
+
+    s.client.reprice(&s.tournament, &0);
+    let free = Address::generate(&s.env);
+    assert_eq!(s.client.buyin(&s.tournament, &free), 0);
+    assert_eq!(state(&s).prize, PRIZE + PRICE - rake);
+    assert_eq!(s.client.try_buyin(&s.tournament, &free), Err(Ok(Error::AlreadyEntered)));
+
+    s.client.reprice(&s.tournament, &PRICE);
+    let short = player(&s, PRICE - 1);
+    assert!(s.client.try_buyin(&s.tournament, &short).is_err());
+    assert_eq!(s.token.balance(&short), PRICE - 1);
+
+    s.client.end(&s.tournament, &root(&s.env), &TOTAL, &Bytes::from_array(&s.env, &PROOF));
+    assert_eq!(s.client.try_buyin(&s.tournament, &player(&s, PRICE)), Err(Ok(Error::Ended)));
+    assert_eq!(s.client.try_reprice(&s.tournament, &PRICE), Err(Ok(Error::Ended)));
+}
+
+#[test]
+fn fund_grows_the_prize() {
+    let s = setup();
+    let sponsor = player(&s, PRIZE);
+    assert_eq!(s.client.try_fund(&s.tournament, &sponsor, &0), Err(Ok(Error::InvalidParams)));
+    assert_eq!(s.client.try_fund(&(s.tournament + 1), &sponsor, &PRIZE), Err(Ok(Error::InvalidTournament)));
+
+    s.client.fund(&s.tournament, &sponsor, &PRIZE);
+    assert_eq!(s.token.balance(&sponsor), 0);
+    assert_eq!(state(&s).prize, 2 * PRIZE);
+
+    s.client.end(&s.tournament, &root(&s.env), &TOTAL, &Bytes::from_array(&s.env, &PROOF));
+    assert_eq!(s.client.try_fund(&s.tournament, &player(&s, PRIZE), &PRIZE), Err(Ok(Error::Ended)));
+
+    let receiver = Address::generate(&s.env);
+    assert_eq!(
+        s.client.claim(&s.tournament, &receiver, &attestation(&s, 0, &receiver), &0, &LEAVES[0].1, &path(&s.env, 0)),
+        part(2 * PRIZE, 0)
+    );
+}
+
+#[test]
+fn end_takes_the_cut() {
+    let s = priced(0, CUT);
+    let empty = Bytes::new(&s.env);
+    let none = Vec::new(&s.env);
+    s.client.buyin(&s.tournament, &player(&s, PRICE));
+    let pool = PRIZE + PRICE;
+    let cut = pool * CUT as i128 / 10_000;
+
+    s.client.end(&s.tournament, &root(&s.env), &TOTAL, &Bytes::from_array(&s.env, &PROOF));
+    assert_eq!(s.token.balance(&s.organizer), cut);
+    assert_eq!(state(&s).prize, pool - cut);
+
+    let receiver = Address::generate(&s.env);
+    let amount = s.client.claim(&s.tournament, &receiver, &attestation(&s, 0, &receiver), &0, &LEAVES[0].1, &path(&s.env, 0));
+    assert_eq!(amount, part(pool - cut, 0));
+
+    s.env.ledger().set_timestamp(START + GRACE + 1);
+    assert_eq!(s.client.claim(&s.tournament, &s.organizer, &empty, &0, &0, &none), pool - cut - amount);
+    assert_eq!(s.token.balance(&s.client.address), 0);
+}
+
+#[test]
+fn end_survives_a_refused_cut() {
+    let s = priced(0, CUT);
+    let asset = StellarAssetClient::new(&s.env, &s.token.address);
+    let cut = PRIZE * CUT as i128 / 10_000;
+
+    asset.set_authorized(&s.organizer, &false);
+    s.client.end(&s.tournament, &root(&s.env), &TOTAL, &Bytes::from_array(&s.env, &PROOF));
+    assert_eq!(s.token.balance(&s.client.address), PRIZE);
+    assert_eq!(state(&s).prize, PRIZE - cut);
+
+    let receiver = Address::generate(&s.env);
+    let amount = s.client.claim(&s.tournament, &receiver, &attestation(&s, 0, &receiver), &0, &LEAVES[0].1, &path(&s.env, 0));
+    assert_eq!(amount, part(PRIZE - cut, 0));
+
+    asset.set_authorized(&s.organizer, &true);
+    s.env.ledger().set_timestamp(START + GRACE + 1);
+    assert_eq!(s.client.claim(&s.tournament, &s.organizer, &Bytes::new(&s.env), &0, &0, &Vec::new(&s.env)), PRIZE - amount);
+    assert_eq!(s.token.balance(&s.client.address), 0);
+}
+
+#[test]
+fn end_renews_the_contract() {
+    let s = setup();
+    let claims = (GRACE / 5) as u32;
+    let left = || s.env.deployer().get_contract_instance_ttl(&s.client.address);
+
+    s.env.ledger().set_sequence_number(91 * 17280);
+    assert!(left() < claims);
+    s.client.end(&s.tournament, &root(&s.env), &TOTAL, &Bytes::from_array(&s.env, &PROOF));
+    assert!(left() >= claims);
+}
+
+#[test]
+fn entries_need_their_signer() {
+    let s = priced(RAKE, CUT);
+    let entrant = player(&s, PRICE);
+    let unsigned = |call: &dyn Fn() -> bool| {
+        s.env.set_auths(&[]);
+        let refused = call();
+        s.env.mock_all_auths();
+        refused
+    };
+
+    assert!(unsigned(&|| s.client.try_reprice(&s.tournament, &0).is_err()));
+    assert!(unsigned(&|| s.client.try_fund(&s.tournament, &entrant, &PRICE).is_err()));
+    assert!(unsigned(&|| s.client.try_buyin(&s.tournament, &entrant).is_err()));
+    assert_eq!(terms(&s).price, PRICE);
+    assert_eq!(s.token.balance(&entrant), PRICE);
 }
