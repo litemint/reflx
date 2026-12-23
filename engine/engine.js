@@ -197,13 +197,14 @@ export class Engine extends EventEmitter {
         const values = new Map(ranking.results.map(([id, value]) => [id, Number(value)]));
         const play = await this.#play(tournament);
         const { board } = await this.tournament(tournament);
-        return (await this.#participants(tournament))
+        const rows = (await this.#participants(tournament))
             .map(([account, { id }]) => ({
                 account, value: values.get(number(id)) ?? 0, result: standing.get(id)?.result ?? 0, ...(play.get(id) ?? { play: 0, worth: 0 })
             }))
             .filter(({ value, result, play }) => value > 0 || result !== 0 || play > 0)
             .sort((a, b) => b.value - a.value || b.play - a.play)
             .slice(0, board);
+        return Promise.all(rows.map(async row => ({ ...row, granted: await this.#store.get(`grants:${tournament}`, row.account) ?? 0 })));
     }
 
     async latest(tournament, count = 20) {
